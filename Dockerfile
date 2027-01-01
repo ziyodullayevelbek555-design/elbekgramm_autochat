@@ -15,7 +15,6 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 COPY main.py .
-COPY add_reply_ignore.py .
-RUN python add_reply_ignore.py main.py
+
 EXPOSE 7860
 CMD ["python", "-u", "main.py"]
