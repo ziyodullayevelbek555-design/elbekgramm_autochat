@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""main.py ga Istisno (Ignore) ro'yxatini qo'shadi:  python add_ignore.py [main.py]"""
+"""main.py ga Auto-Reply istisno ro'yxatini qo'shadi:  python add_reply_ignore.py [main.py]"""
 import shutil
 import sys
 
@@ -7,8 +7,16 @@ path = sys.argv[1] if len(sys.argv) > 1 else "main.py"
 with open(path, encoding="utf-8") as fh:
     src = fh.read()
 
-if "self.store.ignored" in src:
-    sys.exit("Istisno ro'yxati allaqachon qo'shilgan.")
+source = path
+if "self.store.ignored" in src:  # oldingi skript qo'llangan: asl nusxani olamiz
+    source = path + ".bak"
+    try:
+        with open(source, encoding="utf-8") as fh:
+            src = fh.read()
+    except FileNotFoundError:
+        sys.exit("Istisno kodi allaqachon bor va .bak yo'q. Asl main.py ni qo'ying.")
+    if "self.store.ignored" in src:
+        sys.exit("Asl (istisnosiz) main.py topilmadi.")
 
 
 def patch(anchor: str, new: str, where: str = "after") -> None:
@@ -29,13 +37,13 @@ patch("        self.quarantine = {str(k): dict(v) for k, v in qua.items()} if is
       '        ign = data.get("ignored", {})\n'
       "        self.ignored = {str(k): dict(v) for k, v in ign.items()} if isinstance(ign, dict) else {}\n")
 
-# --- Engine ---
-patch("        if uid_key in self.store.quarantine:\n            return\n",
-      "        if uid_key in self.store.ignored:\n"
-      "            return  # istisno: na status, na javob\n")
+# --- Engine: faqat Modul B (Auto-Reply) ---
+patch('        """MODUL B (auto-javob) kimlarga: selected | contacts | all."""\n',
+      "        if str(user.id) in self.store.ignored:\n"
+      "            return False  # istisno: avto-javob yo'q, fake status ishlayveradi\n")
 patch('            return "foydalanuvchi karantinga olindi"\n',
-      "        if str(uid) in self.store.ignored:\n"
-      '            return "foydalanuvchi istisno ro\'yxatida"\n')
+      "        if do_reply and str(uid) in self.store.ignored:\n"
+      '            return "foydalanuvchi avto-javob istisnosida"\n')
 
 # --- Buyruqlar ---
 patch('            "reset": self.cmd_reset,\n',
@@ -63,13 +71,13 @@ METHODS = r'''    # ---- istisno (ignore) ro'yxati -----------------------------
                 "added": existing.get("added") if existing else time.time(),
             }
             self.engine.cancel_sequence(t.uid, "istisno ro'yxatiga qo'shildi")
-            head = "♻️ Allaqachon istisnoda: " if existing else "🔕 Istisnoga qo'shildi: "
+            head = "♻️ Allaqachon istisnoda: " if existing else "🔕 Avto-javobdan istisnoga qo'shildi: "
             lines.append(f"{head}{mention(t.uid, t.name)} — <code>{t.uid}</code>")
         if targets:
             self.store.touch()
             self.pending_forward = None
         lines += [f"⚠️ {n}" for n in notes]
-        lines.append(f"\n🔕 Jami istisnolar: <b>{len(self.store.ignored)}</b>")
+        lines.append(f"\n🔕 Jami istisnolar: <b>{len(self.store.ignored)}</b>\n<i>Fake Status ularga ham ishlaydi.</i>")
         await self.say("\n".join(lines))
 
     async def cmd_unignore(self, message: Any, args: List[str]) -> None:
@@ -113,20 +121,20 @@ patch("    # ---- MODUL A / MODUL B / kontaktlar buyruqlari", METHODS, "before")
 
 # --- /help, /status, /panel ---
 patch(r'''    "🛡 <b>Xavfsizlik</b> (modullarga bog'liq emas, doim ishlaydi)\n"''' "\n",
-      r'''    "🔕 <b>Istisnolar</b> (ularga status ham, javob ham yo'q)\n"
+      r'''    "🔕 <b>Auto-Reply istisnolari</b> (faqat javob to'xtaydi, Fake Status hammaga ishlaydi)\n"
     "• <code>/ignore @user|ID|forward</code> — istisnoga qo'shish\n"
     "• <code>/unignore @user|ID|forward|all</code> — chiqarish\n"
     "• <code>/ignored</code> — ro'yxat\n\n"
 ''', "before")
 patch(r'''            f"• Karantinda: <b>{len(st.quarantine)}</b>\n"''' "\n",
-      r'''            f"• Istisno qilinganlar: <b>{len(st.ignored)}</b>\n"''' "\n")
+      r'''            f"• Auto-javobdan istisno: <b>{len(st.ignored)}</b> (fake status ularga ham ishlaydi)\n"''' "\n")
 patch('"<code>/reset</code> · <code>/help</code>"',
       '"<code>/reset</code> · <code>/ignore</code> · <code>/unignore</code> · "\n'
       '            "<code>/ignored</code> · <code>/help</code>"', "replace")
-patch("kimga: <b>hammaga</b>", "kimga: <b>hammaga</b> (istisnolardan tashqari)", "replace")
 
 compile(src, path, "exec")  # sintaksis xato bo'lsa, hech narsa yozilmaydi
-shutil.copy2(path, path + ".bak")
+if source == path:
+    shutil.copy2(path, path + ".bak")
 with open(path, "w", encoding="utf-8") as fh:
     fh.write(src)
 print(f"Tayyor: {path} yangilandi. Eski nusxa: {path}.bak")
